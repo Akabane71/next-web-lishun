@@ -14,42 +14,39 @@ jobs:
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action != 'closed')
     runs-on: ubuntu-latest
     name: Build and Deploy Job
+
     steps:
+      # Step 1️⃣  拉取仓库代码
       - uses: actions/checkout@v3
         with:
-          fetch-depth: 1
           submodules: true
           lfs: false
 
-      # ✅ 缓存依赖
+      # Step 2️⃣  缓存依赖以提速 (温和优化)
+      # ⚙️ 说明：hashFiles 根据 yarn.lock 文件变化自动刷新缓存
       - name: Cache Yarn dependencies
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: |
-            ~/.cache/yarn
-            node_modules
+            ~/.yarn
+            **/node_modules
           key: ${{ runner.os }}-yarn-${{ hashFiles('**/yarn.lock') }}
           restore-keys: |
             ${{ runner.os }}-yarn-
 
-      # ✅ 安装依赖（更快）
+      # Step 3️⃣  安装依赖
       - name: Install dependencies
-        run: yarn install --immutable --immutable-cache
+        run: yarn install --frozen-lockfile
 
-      # ✅ 缓存 Next.js 构建
-      - name: Cache Next.js build
-        uses: actions/cache@v3
-        with:
-          path: .next/cache
-          key: ${{ runner.os }}-next-${{ hashFiles('**/yarn.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-next-
-
-      # ✅ 构建项目
+      # Step 4️⃣  构建应用
       - name: Build app
         run: yarn build
 
-      # ✅ 部署到 Azure
+      # Step 5️⃣  可选：查看构建产物目录 (用于调试)
+      - name: Show build output
+        run: ls -R .next | head -n 100
+
+      # Step 6️⃣  上传并部署到 Azure Static Web Apps
       - name: Build And Deploy
         id: builddeploy
         uses: Azure/static-web-apps-deploy@v1
@@ -59,7 +56,15 @@ jobs:
           action: "upload"
           app_location: "/"
           api_location: ""
-          output_location: ".next"
+          output_location: ".next"   # ⚠️ Next.js 构建产物目录
+
+      # Step 7️⃣  部署后打印返回状态 (增强可观察性)
+      - name: Check deployment status
+        if: always()
+        run: |
+          echo "Deployment Status: ${{ steps.builddeploy.outcome }}"
+          echo "Details: ${{ steps.builddeploy.outputs }}"
+
 
   close_pull_request_job:
     if: github.event_name == 'pull_request' && github.event.action == 'closed'
