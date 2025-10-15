@@ -17,15 +17,39 @@ jobs:
     steps:
       - uses: actions/checkout@v3
         with:
+          fetch-depth: 1
           submodules: true
           lfs: false
 
-      - name: Install dependencies
-        run: yarn install --frozen-lockfile
+      # ✅ 缓存依赖
+      - name: Cache Yarn dependencies
+        uses: actions/cache@v3
+        with:
+          path: |
+            ~/.cache/yarn
+            node_modules
+          key: ${{ runner.os }}-yarn-${{ hashFiles('**/yarn.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-yarn-
 
+      # ✅ 安装依赖（更快）
+      - name: Install dependencies
+        run: yarn install --immutable --immutable-cache
+
+      # ✅ 缓存 Next.js 构建
+      - name: Cache Next.js build
+        uses: actions/cache@v3
+        with:
+          path: .next/cache
+          key: ${{ runner.os }}-next-${{ hashFiles('**/yarn.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-next-
+
+      # ✅ 构建项目
       - name: Build app
         run: yarn build
 
+      # ✅ 部署到 Azure
       - name: Build And Deploy
         id: builddeploy
         uses: Azure/static-web-apps-deploy@v1
@@ -35,7 +59,7 @@ jobs:
           action: "upload"
           app_location: "/"
           api_location: ""
-          output_location: ".next"   # ⚠️ 重点：Next.js 构建产物目录
+          output_location: ".next"
 
   close_pull_request_job:
     if: github.event_name == 'pull_request' && github.event.action == 'closed'
